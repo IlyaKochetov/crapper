@@ -1,6 +1,15 @@
 # crapper
 
-CRAP scores for Clojure, Java, Go, TypeScript, Rust, Python, Swift, PHP, and PostgreSQL. One run detects the language of each source file, applies that language's complexity and coverage rules, and writes the snapshot [uml-viewer](https://github.com/unclebob/uml-viewer) already reads.
+**Fork of [unclebob/crapper](https://github.com/unclebob/crapper)** with added support for PHP, Drupal and PostgreSQL.
+
+- **PHP and Drupal** — Scores functions, methods and Drupal hooks using cyclomatic complexity and PHPUnit Clover coverage.
+- **PostgreSQL** — Analyzes queries, views and SQL or PL/pgSQL routines offline. Reports complexity only, with coverage and CRAP marked N/A.
+
+Use the [UML Viewer fork](https://github.com/IlyaKochetov/uml-viewer) to see these results alongside the source code.
+
+## Overview
+
+CRAP scores for Clojure, Java, Go, TypeScript, Rust, Python, Swift, PHP, and PostgreSQL. One run detects the language of each source file, applies that language's complexity and coverage rules, and writes the snapshot [uml-viewer](https://github.com/IlyaKochetov/uml-viewer) already reads.
 
 The formula is the one from [crap4clj](https://github.com/unclebob/crap4clj), [crap4java](https://github.com/unclebob/crap4java), and [crap4go](https://github.com/unclebob/crap4go):
 
