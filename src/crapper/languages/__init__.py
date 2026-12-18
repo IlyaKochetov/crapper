@@ -7,6 +7,8 @@ from crapper.languages.python import functions_in_source as python_functions
 from crapper.languages.rust import functions_in_source as rust_functions
 from crapper.languages.swift import functions_in_source as swift_functions
 from crapper.languages.typescript import functions_in_source as typescript_functions
+from crapper.languages.php import functions_in_source as php_functions
+from crapper.languages.sql import functions_in_source as sql_functions
 from crapper.model import Function
 
 _READERS = {
@@ -17,6 +19,8 @@ _READERS = {
     "python": python_functions,
     "rust": rust_functions,
     "swift": swift_functions,
+    "php": php_functions,
+    "sql": sql_functions,
 }
 
 

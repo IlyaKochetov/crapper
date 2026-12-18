@@ -1,6 +1,6 @@
 # crapper
 
-CRAP scores for Clojure, Java, Go, TypeScript, Rust, Python, and Swift. One run detects the language of each source file, applies that language's complexity and coverage rules, and writes the snapshot [uml-viewer](https://github.com/unclebob/uml-viewer) already reads.
+CRAP scores for Clojure, Java, Go, TypeScript, Rust, Python, Swift, PHP, and PostgreSQL. One run detects the language of each source file, applies that language's complexity and coverage rules, and writes the snapshot [uml-viewer](https://github.com/unclebob/uml-viewer) already reads.
 
 The formula is the one from [crap4clj](https://github.com/unclebob/crap4clj), [crap4java](https://github.com/unclebob/crap4java), and [crap4go](https://github.com/unclebob/crap4go):
 
@@ -42,7 +42,7 @@ The first run creates `.venv` and installs the tool. From a project root it walk
             :crap 3.1}]}
 ```
 
-uml-viewer groups entries by `:namespace` and joins each operation on `:name`. `nil` coverage is what `--no-coverage` writes: complexity only, and CRAP is `nil` too. A function the coverage report does not mention scores 0%.
+uml-viewer groups entries by `:namespace` and joins each operation on `:name`. `nil` coverage is what `--no-coverage` writes: complexity only, and CRAP is `nil` too. A function the coverage report does not mention scores 0%, except PostgreSQL entries, which are always complexity-only.
 
 | Language | `:namespace` | `:name` |
 | --- | --- | --- |
@@ -53,6 +53,8 @@ uml-viewer groups entries by `:namespace` and joins each operation on `:name`. `
 | Rust | `crate::module`, or `crate::module::Type` | the function or method name |
 | Python | the dotted module path, or `module.Class` | the function or method name |
 | Swift | the module, or `Module.Type` | the function, method, initializer, subscript, or property |
+| PHP | PHP namespace, fully qualified class/trait/enum, or dotted file path for global functions | function or method name |
+| PostgreSQL | explicit schema (otherwise `public`), or dotted file path for standalone statements | routine/view name, or statement type and ordinal |
 
 Rename or move is a new entry. There is no identity matching across runs.
 
@@ -76,6 +78,10 @@ Entries are top-level functions, methods on classes, structs, enums, actors, ext
 
 The namespace is the module, or `Module.Type` for a member (`Module.Outer.Inner` for a nested type, `Module.Array` for an extension). The module is the SwiftPM target whose path contains the file, otherwise the directory under `Sources/`, otherwise the nearest `.xcworkspace`, or an `.xcodeproj` when that directory has no workspace, otherwise the dotted directory path with `src/` removed. uml-viewer groups on that namespace and joins `:name`. mutator uses the same function list, including each entry's byte span, so a nested closure's mutations belong to the enclosing function.
 
+PHP uses the tree-sitter PHP grammar. Entries are named functions and concrete methods (including constructors), including those in Drupal `.module`, `.install`, `.inc`, `.theme`, `.profile`, and `.engine` files. Decisions are if/elseif, for/foreach/while/do, catch, ternary, each switch case/default, each match arm, logical operators, null coalescing/assignment, and null-safe access/calls. Closures inside functions contribute to the enclosing function. Namespace names retain PHP's backslashes. PHP coverage reads PHPUnit Clover statement-line hits, not method metadata, with LCOV as a fallback.
+
+PostgreSQL uses pglast (the PostgreSQL grammar) for `.sql`, `.psql`, and `.pgsql` files. It does not execute SQL or connect to a database. PL/pgSQL functions, procedures, trigger functions, and anonymous DO blocks count if/elsif, case arms, loops, exception handlers, conditional exit/continue, and AND/OR operators in expressions. For SQL-language routines, views, materialized views, and standalone SELECT/INSERT/UPDATE/DELETE/MERGE statements, the complexity column instead reports a structural score: one plus joins, subqueries, CTEs, CASE arms, AND/OR operators and set operations. These are not comparable to cyclomatic complexity. PostgreSQL entries always leave coverage and CRAP as N/A; a query's execution count is not test coverage. Unsupported statements are skipped, and parser errors are reported as warnings. psql backslash commands and COPY data dumps are not supported. Unqualified schema names default to `public`; overloaded routine names are not disambiguated.
+
 ## Coverage commands
 
 By default a run deletes the previous report for each language it is about to measure and regenerates it:
@@ -89,12 +95,28 @@ By default a run deletes the previous report for each language it is about to me
 | Rust | `cargo llvm-cov` or `cargo tarpaulin`, per Cargo package | `target/coverage/rust/lcov.info` |
 | Python | `coverage run` with pytest or unittest, then `coverage lcov` | `target/coverage/python/lcov.info` |
 | Swift | `swift test --enable-code-coverage`, then `llvm-cov export` (JSON by default); or `xcodebuild test -enableCodeCoverage YES` and `xcrun xccov view --report --json` | `target/coverage/swift/**/*.json` |
+| PHP | Installed PHPUnit with PCOV or Xdebug (`XDEBUG_MODE=coverage`) | `target/coverage/php/**/clover.xml` |
+| PostgreSQL | None; complexity only | None |
 
-A missing tool or a failed test run scores that language at 0% and still writes the snapshot. Pass `--coverage-command` to replace those defaults with one command of your own. `--no-coverage` is the run that leaves coverage and CRAP as N/A.
+A missing tool or a failed test run scores that language at 0% and still writes the snapshot (except PostgreSQL, which is intentionally unscored). Pass `--coverage-command` to replace those defaults with one command of your own. `--no-coverage` is the run that leaves coverage and CRAP as N/A.
 
 Swift coverage is region coverage. llvm-cov code regions count; branch, gap, skipped, and expansion regions do not. A report with no function regions uses segments that carry a count. An xccov report joins a function on `lineNumber` and uses `coveredLines` / `executableLines`. A path in the report may be absolute; the file is matched by suffix, as the other languages are.
 
 Each llvm-cov region is `(start_line, end_line, count)` on `SwiftFile.regions`. `SwiftFile.line_covered(line)` is true when the innermost region containing that line has a count greater than zero. A nested region with count zero leaves its lines uncovered, and a line in no region is uncovered. A segment is one line, so its start and end are the same. CRAP still counts each region once, and only when its start line lies in the function. An xccov summary stays `(line, covered, executable)` and is not a region, so `line_covered` does not read it.
+
+## PHP coverage
+
+Crapper looks for an existing PHPUnit executable in the Composer project (or on PATH), without installing PHP dependencies. Configure the project's coverage source/include filter in PHPUnit. For a Drupal project with a custom configuration, use the existing report or a custom command:
+
+```bash
+mkdir -p target/coverage/php
+XDEBUG_MODE=coverage vendor/bin/phpunit -c phpunit.xml \
+  --coverage-clover target/coverage/php/clover.xml
+crapper --use-existing-coverage web/modules/custom
+crapper --no-coverage web/modules/custom db
+```
+
+The example paths are configurable. Clover files named `clover.xml` under `target/coverage/` or `coverage/` are discovered recursively.
 
 ## Swift coverage on a Mac
 

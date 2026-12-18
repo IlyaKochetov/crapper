@@ -33,6 +33,8 @@ _TEST_PATTERNS = ", ".join(
         "*_test.py",
         "conftest.py",
         "*Tests.swift",
+        "*Test.php",
+        "*Tests.php",
     ]
 )
 
@@ -45,7 +47,8 @@ and prints a report sorted worst first.
 
 Languages: Clojure (.clj .cljc .cljs .bb), Java (.java), Go (.go),
 TypeScript and JavaScript (.ts .tsx .mts .cts .js .jsx .mjs .cjs),
-Rust (.rs), Python (.py), Swift (.swift).
+Rust (.rs), Python (.py), Swift (.swift),
+PHP (.php .module .install .inc .theme .profile .engine), PostgreSQL (.sql .psql .pgsql).
 
 Options:
   -h, --help                    Print this help and exit.
@@ -80,6 +83,9 @@ Coverage, when it is produced:
   Swift        swift test --enable-code-coverage, then llvm-cov JSON;
                or xcodebuild test and xcrun xccov view --report --json
 
+  PHP          PHPUnit Clover XML, via PCOV or Xdebug
+  PostgreSQL   complexity only; coverage and CRAP are N/A
+
 uml-viewer joins .metrics/crap.edn on :namespace and :name.
   Clojure      the ns, and the defn name
   Java         package.Class, and the method name
@@ -88,6 +94,8 @@ uml-viewer joins .metrics/crap.edn on :namespace and :name.
   Rust         crate::module, or crate::module::Type for methods
   Python       dotted module path, or module.Class for methods
   Swift        the module, or Module.Type for methods and properties
+  PHP          PHP namespace or fully qualified class; fallback is the file path
+  PostgreSQL   schema or file path; routine, view or statement name
 """
 
 

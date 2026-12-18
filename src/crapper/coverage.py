@@ -776,6 +776,7 @@ class CoverageBundle:
     swift: dict[str, SwiftFile] = field(default_factory=dict)
     source_parts: list[tuple[str, ...]] = field(default_factory=list)
     root: Path | None = None
+    clover: dict[str, dict[int, tuple[int, int]]] = field(default_factory=dict)
 
     def bind_sources(self, paths: list[str]) -> None:
         """Remember project files so a short path cannot take a longer file's report."""
@@ -791,6 +792,10 @@ class CoverageBundle:
         self.source_parts = found
 
     def percent_for(self, function: Function) -> float | None:
+        if function.language == "php":
+            record = _lookup(self.clover, function.path, self.source_parts)
+            if record is not None:
+                return percent_for_range(record, function.start_line, function.end_line)
         if function.language in {"java", "go", "swift"}:
             return _named_percent(self, function)
         return _file_percent(self, function)
@@ -852,6 +857,44 @@ def _merge_lcov(root: Path) -> dict[str, dict[int, tuple[int, int]]]:
     merged: dict[str, dict[int, tuple[int, int]]] = {}
     for text in _merge_texts(_lcov_paths(root)):
         merged.update(parse_lcov(text))
+    return merged
+
+
+def parse_clover(text: str) -> dict[str, dict[int, tuple[int, int]]]:
+    """PHPUnit Clover statement lines; method and aggregate rows are not hits."""
+    files = {}
+    root = ET.fromstring(text)
+    for file in root.iter("file"):
+        name = file.get("name")
+        if not name:
+            continue
+        lines = files.setdefault(name, {})
+        for line in file.findall("line"):
+            if line.get("type") != "stmt":
+                continue
+            try:
+                number = int(line.get("num", "0"))
+                hit = int(line.get("count", "0")) > 0
+            except ValueError:
+                continue
+            if number > 0:
+                lines[number] = (max(int(hit), lines.get(number, (0, 1))[0]), 1)
+    return files
+
+
+def _merge_clover(root: Path) -> dict[str, dict[int, tuple[int, int]]]:
+    paths = sorted(root.glob("target/coverage/**/clover.xml"))
+    paths.extend(sorted(root.glob("coverage/**/clover.xml")))
+    merged = {}
+    for text in _merge_texts(paths):
+        try:
+            files = parse_clover(text)
+        except ET.ParseError:
+            continue
+        for path, lines in files.items():
+            existing = merged.setdefault(path, {})
+            for number, (hit, total) in lines.items():
+                existing[number] = (max(hit, existing.get(number, (0, 1))[0]), total)
     return merged
 
 
@@ -929,5 +972,6 @@ def load_bundle(root: Path) -> CoverageBundle:
         jacoco=jacoco or None,
         form_html=_merge_forms(root),
         swift=_merge_swift(root),
+        clover=_merge_clover(root),
         root=root,
     )

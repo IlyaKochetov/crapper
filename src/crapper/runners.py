@@ -75,7 +75,7 @@ def _remove_file(path: Path) -> None:
         path.unlink()
 
 
-_COVERAGE_DIRS = {"typescript", "rust", "go", "python"}
+_COVERAGE_DIRS = {"typescript", "rust", "go", "python", "php"}
 
 
 def _outside_language_dirs(coverage: Path, path: Path) -> bool:
@@ -890,6 +890,41 @@ def _cover_rust(root: Path, files: list[Path]) -> None:
             _warn(f"Rust coverage exited {code} in {module}. Rust coverage will score 0%.")
 
 
+def _php_projects(root: Path, files: list[Path]) -> list[Path]:
+    projects = set()
+    for file in files:
+        if language_of(file) != "php" or not file.resolve().is_relative_to(root):
+            continue
+        candidates = [
+            nearest_marker(file, marker, root)
+            for marker in ("phpunit.xml", "phpunit.xml.dist", "composer.json")
+        ]
+        candidates = [candidate for candidate in candidates if candidate is not None]
+        if candidates:
+            projects.add(max(candidates, key=lambda p: len(p.parts)))
+        elif (root / "vendor/bin/phpunit").is_file():
+            projects.add(root)
+    return sorted(projects)
+
+
+def _cover_php(root: Path, files: list[Path]) -> None:
+    for project in _php_projects(root, files):
+        report = root / "target" / "coverage" / "php" / project.relative_to(root) / "clover.xml"
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.unlink(missing_ok=True)
+        local = project / "vendor/bin/phpunit"
+        shared = root / "vendor/bin/phpunit"
+        executable = next((str(path) for path in (local, shared) if path.is_file()),
+                          shutil.which("phpunit"))
+        if not executable:
+            _warn(f"No PHPUnit installed in {project}; PHP coverage will score 0%.")
+            continue
+        code = run_shell([executable, "--coverage-clover", str(report)], project)
+        if code != 0:
+            report.unlink(missing_ok=True)
+            _warn(f"PHPUnit exited {code} in {project}; PHP coverage will score 0%.")
+
+
 _COVERERS = {
     "clojure": _cover_clojure_files,
     "java": _cover_java,
@@ -898,12 +933,13 @@ _COVERERS = {
     "python": _cover_python,
     "rust": _cover_rust,
     "swift": _cover_swift,
+    "php": _cover_php,
 }
 
 
 def _cover_present(root: Path, files: list[Path]) -> None:
     languages = _languages_in(files)
-    for language in ("clojure", "java", "go", "typescript", "python", "rust", "swift"):
+    for language in ("clojure", "java", "go", "typescript", "python", "rust", "swift", "php"):
         if language in languages:
             _COVERERS[language](root, files)
 

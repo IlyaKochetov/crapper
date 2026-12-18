@@ -38,5 +38,7 @@ def format_report(entries: list[Entry]) -> str:
             f"{entry.complexity:4d} {_format_coverage(entry.coverage)} "
             f"{_format_crap(entry.crap)}"
         )
+    if any(entry.language == "sql" for entry in entries):
+        lines.append("PostgreSQL: CC is procedural complexity or declarative structural complexity; CRAP is N/A.")
     lines.append("")
     return "\n".join(lines)

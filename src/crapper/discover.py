@@ -21,6 +21,10 @@ EXTENSIONS = {
     ".rs": "rust",
     ".py": "python",
     ".swift": "swift",
+    **{ext: "php" for ext in (".php", ".module", ".install", ".inc", ".theme", ".profile", ".engine")},
+    ".sql": "sql",
+    ".psql": "sql",
+    ".pgsql": "sql",
 }
 
 SKIP_DIRS = {
@@ -100,6 +104,8 @@ def is_test_file(path: str | Path) -> bool:
     if name == "conftest.py":
         return True
     if name.endswith("_test.py") or (name.startswith("test_") and name.endswith(".py")):
+        return True
+    if file_path.suffix == ".php" and name.endswith(("Test.php", "Tests.php")):
         return True
     if _swift_test(file_path):
         return True
